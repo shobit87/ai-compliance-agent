@@ -1,0 +1,14 @@
+services:
+  compliance-agent:
+    build: .
+    image: ai-compliance-agent:2.0.0
+    ports:
+      - "8000:8000"
+    env_file:
+      - .env
+    volumes:
+      - compliance-data:/data
+    restart: unless-stopped
+
+volumes:
+  compliance-data:

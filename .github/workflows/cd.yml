@@ -1,0 +1,74 @@
+name: cd
+
+# Manual on purpose. A push never deploys; a person does.
+on:
+  workflow_dispatch:
+    inputs:
+      image_tag:
+        description: Image tag to build and deploy
+        required: true
+        default: "2.0.0"
+
+permissions:
+  id-token: write   # OIDC login to Azure, no long-lived secret in the repo
+  contents: read
+
+env:
+  IMAGE: ${{ vars.ACR_NAME }}.azurecr.io/ai-compliance-agent:${{ inputs.image_tag }}
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment: production
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Azure login (OIDC)
+        uses: azure/login@v2
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+
+      - name: Build and push to Azure Container Registry
+        run: |
+          az acr login --name "${{ vars.ACR_NAME }}"
+          docker build -t "$IMAGE" .
+          docker push "$IMAGE"
+
+      # One replica: run state lives in process memory (see gunicorn.conf.py).
+      - name: Deploy to Azure Container Apps
+        run: |
+          az containerapp up \
+            --name "${{ vars.CONTAINER_APP_NAME }}" \
+            --resource-group "${{ vars.AZURE_RESOURCE_GROUP }}" \
+            --environment "${{ vars.CONTAINER_APP_ENVIRONMENT }}" \
+            --image "$IMAGE" \
+            --ingress external \
+            --target-port 8000
+          az containerapp secret set \
+            --name "${{ vars.CONTAINER_APP_NAME }}" \
+            --resource-group "${{ vars.AZURE_RESOURCE_GROUP }}" \
+            --secrets groq-api-key="${{ secrets.GROQ_API_KEY }}"
+          az containerapp update \
+            --name "${{ vars.CONTAINER_APP_NAME }}" \
+            --resource-group "${{ vars.AZURE_RESOURCE_GROUP }}" \
+            --min-replicas 1 --max-replicas 1 \
+            --set-env-vars \
+              APP_ENV=production \
+              COMPLIANCE_ANALYZER=llm \
+              LLM_PROVIDER=groq \
+              GROQ_API_KEY=secretref:groq-api-key \
+              EMBEDDING_PROVIDER=minilm \
+              TOOL_TRANSPORT=mcp
+
+      - name: Verify readiness
+        run: |
+          FQDN=$(az containerapp show --name "${{ vars.CONTAINER_APP_NAME }}" \
+            --resource-group "${{ vars.AZURE_RESOURCE_GROUP }}" \
+            --query properties.configuration.ingress.fqdn -o tsv)
+          for i in $(seq 1 30); do
+            if curl -fsS "https://$FQDN/readyz"; then exit 0; fi
+            sleep 5
+          done
+          exit 1

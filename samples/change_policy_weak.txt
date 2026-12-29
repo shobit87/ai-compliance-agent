@@ -1,0 +1,23 @@
+Acme Payments Ltd
+Change Management Policy (Draft v0.3)
+
+1. Purpose
+This policy describes how changes to production systems should be handled by the engineering team.
+
+2. Scope
+The policy applies to application code, infrastructure and database changes for the payments platform.
+
+3. Raising a change
+Engineers should raise a ticket in the tracker before starting work where possible. The ticket describes what is being changed and why.
+
+4. Approval
+Changes should be approved by the team lead before deployment. For small changes the engineer may deploy and inform the team lead afterwards.
+
+5. Testing
+Changes should be tested by the developer before release. Testing in the staging environment is recommended for larger releases.
+
+6. Deployment
+Deployments happen on weekdays. If a deployment fails the engineer should try to fix it as quickly as possible.
+
+7. Contact
+Questions about this policy go to Rahul Verma at rahul.verma@acmepayments.example or on +91 98765 43210.

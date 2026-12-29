@@ -1,0 +1,497 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>AI Compliance Agent</title>
+<link rel="icon" href="data:," />
+<style>
+  :root {
+    --ink: #0d1b2a; --ink-2: #1b2b3f; --text: #17212e; --muted: #5d6877; --line: #e2e6eb;
+    --bg: #f3f5f8; --card: #ffffff; --accent: #0f7f86; --accent-soft: #e2f3f3;
+    --met: #15803d; --met-soft: #e3f4e8; --partial: #a8650a; --partial-soft: #fbf0db;
+    --gap: #b42318; --gap-soft: #fbe6e3; --info: #2a4fb8; --info-soft: #e6ecfb;
+    --mono: "Cascadia Code", Consolas, "SF Mono", Menlo, monospace;
+    --sans: "Segoe UI", system-ui, -apple-system, "Helvetica Neue", Arial, sans-serif;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: var(--sans); color: var(--text); background: var(--bg); font-size: 14px; line-height: 1.5; }
+  header.top { background: var(--ink); color: #fff; padding: 14px 24px; display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
+  .brand { display: flex; align-items: center; gap: 12px; }
+  .mark { width: 38px; height: 38px; border-radius: 9px; background: var(--accent); display: grid; place-items: center; font-weight: 700; letter-spacing: .5px; }
+  .brand h1 { margin: 0; font-size: 17px; font-weight: 650; }
+  .brand p { margin: 0; font-size: 12.5px; color: #a9b8c9; }
+  .badges { display: flex; gap: 8px; flex-wrap: wrap; }
+  .badge { font-family: var(--mono); font-size: 11.5px; padding: 4px 9px; border-radius: 6px; background: var(--ink-2); color: #cfe0ee; border: 1px solid #2c4058; }
+  .badge b { color: #fff; font-weight: 600; }
+  main.layout { display: grid; grid-template-columns: 330px minmax(0, 1fr); gap: 18px; padding: 18px 24px 40px; max-width: 1500px; margin: 0 auto; }
+  @media (max-width: 1020px) { main.layout { grid-template-columns: 1fr; } }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 16px 18px; }
+  .card + .card { margin-top: 16px; }
+  h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .7px; color: var(--muted); margin: 0 0 12px; font-weight: 650; }
+  label.field { display: block; font-weight: 600; font-size: 13px; margin: 12px 0 5px; }
+  textarea, select, input[type=text] { width: 100%; font: inherit; padding: 8px 10px; border: 1px solid #cfd6de; border-radius: 8px; background: #fff; color: var(--text); }
+  textarea { min-height: 74px; resize: vertical; }
+  textarea:focus, select:focus, input:focus { outline: 2px solid var(--accent); outline-offset: 1px; border-color: var(--accent); }
+  input[type=file] { font-size: 12.5px; width: 100%; }
+  .hint { font-size: 12px; color: var(--muted); margin-top: 4px; }
+  .check { display: flex; gap: 8px; align-items: flex-start; font-size: 13px; margin-top: 8px; }
+  .check input { margin-top: 3px; }
+  details.faults { margin-top: 14px; border: 1px dashed #d5b46a; border-radius: 8px; padding: 8px 10px; background: #fffaf0; }
+  details.faults summary { cursor: pointer; font-weight: 600; font-size: 13px; color: #7a5200; }
+  button { font: inherit; cursor: pointer; border-radius: 8px; border: 1px solid transparent; padding: 9px 14px; font-weight: 600; }
+  button.primary { background: var(--accent); color: #fff; width: 100%; margin-top: 16px; }
+  button.primary:hover { background: #0c6b71; }
+  button:disabled { opacity: .55; cursor: not-allowed; }
+  button.ghost { background: #fff; border-color: #cfd6de; color: var(--text); padding: 6px 11px; font-size: 13px; }
+  button.ghost:hover { border-color: var(--accent); color: var(--accent); }
+  button.approve { background: var(--met); color: #fff; }
+  button.reject { background: #fff; color: var(--gap); border-color: var(--gap); }
+
+  /* pipeline */
+  .pipe { display: grid; grid-template-columns: repeat(auto-fill, minmax(124px, 1fr)); gap: 8px; }
+  .node { position: relative; border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px 9px; background: #fafbfc; transition: all .2s; }
+  .node .kind { font-size: 10px; text-transform: uppercase; letter-spacing: .6px; color: var(--muted); }
+  .node .name { font-weight: 650; font-size: 12.5px; line-height: 1.25; margin-top: 2px; }
+  .node .st { font-size: 11px; color: var(--muted); margin-top: 4px; min-height: 16px; }
+  .node.critic { border-style: dashed; }
+  .node.control { background: #f6f3fb; }
+  .node.running { border-color: var(--accent); background: var(--accent-soft); box-shadow: 0 0 0 3px rgba(15,127,134,.13); }
+  .node.running .st::before { content: ""; display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: var(--accent); margin-right: 5px; animation: pulse 1s infinite; }
+  .node.done { border-color: #b9dcc4; background: var(--met-soft); }
+  .node.rejected { border-color: #e3bd72; background: var(--partial-soft); }
+  .node.waiting { border-color: #a9b8f0; background: var(--info-soft); }
+  .node.failed { border-color: #eab0a9; background: var(--gap-soft); }
+  .node .loop { display: inline-block; margin-top: 5px; font-family: var(--mono); font-size: 10.5px; background: var(--partial); color: #fff; border-radius: 10px; padding: 1px 7px; }
+  @keyframes pulse { 0%,100% { opacity: 1; } 50% { opacity: .25; } }
+  @media (prefers-reduced-motion: reduce) { .node.running .st::before { animation: none; } }
+  .log { margin-top: 12px; background: #0f1a27; color: #d5e1ee; border-radius: 9px; padding: 10px 12px; font-family: var(--mono); font-size: 12px; max-height: 190px; overflow: auto; white-space: pre-wrap; }
+  .log .who { color: #7fd1d6; } .log .bad { color: #f3c36b; } .log .fault { color: #ff9d8f; } .log .ok { color: #8fe0a6; }
+  .statusline { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; gap: 10px; flex-wrap: wrap; }
+  .pill { display: inline-block; font-size: 11.5px; font-weight: 650; padding: 2px 9px; border-radius: 20px; background: #eceff3; color: var(--muted); }
+  .pill.met, .pill.completed, .pill.approved, .pill.verified, .pill.read { background: var(--met-soft); color: var(--met); }
+  .pill.partial, .pill.medium, .pill.corrected, .pill.running, .pill.P2 { background: var(--partial-soft); color: var(--partial); }
+  .pill.gap, .pill.critical, .pill.failed, .pill.high, .pill.P1, .pill.write { background: var(--gap-soft); color: var(--gap); }
+  .pill.awaiting_approval, .pill.needs_human_review, .pill.low, .pill.P3 { background: var(--info-soft); color: var(--info); }
+
+  /* approval */
+  #approval { border-color: #a9b8f0; background: #f5f7ff; }
+  #approval h3 { margin: 0 0 4px; font-size: 16px; }
+  #approval ul { margin: 8px 0 12px; padding-left: 18px; }
+  .approval-row { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+  .approval-row input { max-width: 230px; }
+
+  /* tabs */
+  .tabs { display: flex; gap: 2px; border-bottom: 1px solid var(--line); margin: -4px -4px 14px; flex-wrap: wrap; }
+  .tab { background: none; border: none; border-bottom: 2px solid transparent; border-radius: 0; padding: 8px 12px; color: var(--muted); font-weight: 600; }
+  .tab:hover { color: var(--text); }
+  .tab.active { color: var(--accent); border-bottom-color: var(--accent); }
+  .tabpane { display: none; } .tabpane.active { display: block; }
+  .empty { color: var(--muted); padding: 26px 8px; text-align: center; }
+  .kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; margin-bottom: 14px; }
+  .kpi { border: 1px solid var(--line); border-radius: 10px; padding: 11px 13px; }
+  .kpi .v { font-size: 25px; font-weight: 700; line-height: 1.15; }
+  .kpi .l { font-size: 12px; color: var(--muted); }
+  .kpi.score .v { color: var(--accent); }
+  .bar { height: 9px; border-radius: 6px; overflow: hidden; display: flex; background: #eceff3; margin: 6px 0 4px; }
+  .bar span { display: block; height: 100%; }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  th { text-align: left; font-size: 11.5px; text-transform: uppercase; letter-spacing: .5px; color: var(--muted); padding: 6px 8px; border-bottom: 1px solid var(--line); }
+  td { padding: 7px 8px; border-bottom: 1px solid #eef1f4; vertical-align: top; }
+  .mono { font-family: var(--mono); font-size: 12px; }
+  .finding { border: 1px solid var(--line); border-left: 4px solid var(--line); border-radius: 10px; padding: 11px 14px; margin-bottom: 10px; }
+  .finding.met { border-left-color: var(--met); } .finding.partial { border-left-color: var(--partial); } .finding.gap { border-left-color: var(--gap); }
+  .finding h4 { margin: 0 0 4px; font-size: 14px; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  .quote { background: #f7f8fa; border-left: 3px solid var(--accent); padding: 6px 10px; margin: 6px 0; border-radius: 0 6px 6px 0; font-size: 13px; cursor: pointer; }
+  .quote:hover { background: var(--accent-soft); }
+  .quote small { color: var(--muted); font-family: var(--mono); }
+  .chips { display: flex; gap: 5px; flex-wrap: wrap; margin: 6px 0; }
+  .chip { font-size: 11.5px; background: #eceff3; padding: 2px 8px; border-radius: 6px; }
+  .meta { font-size: 12px; color: var(--muted); margin-top: 6px; }
+  .note { background: var(--info-soft); color: #22397f; padding: 7px 10px; border-radius: 7px; font-size: 12.5px; margin-top: 6px; }
+  .warn { background: var(--partial-soft); color: #6d4300; padding: 8px 11px; border-radius: 8px; margin-bottom: 10px; font-size: 13px; }
+  .err { background: var(--gap-soft); color: var(--gap); padding: 10px 12px; border-radius: 8px; margin-bottom: 12px; font-weight: 600; }
+  pre.doc { white-space: pre-wrap; word-break: break-word; font-family: var(--sans); font-size: 13.5px; line-height: 1.65; background: #fbfcfd; border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; margin: 0; max-height: 620px; overflow: auto; }
+  mark { border-radius: 3px; padding: 1px 2px; }
+  mark.met { background: #c9ecd3; } mark.partial { background: #fbe1a9; } mark.gap { background: #f6c9c3; } mark.pii { background: #d9d1f5; text-decoration: underline dotted; }
+  mark.flash { outline: 3px solid var(--accent); }
+  .legend { display: flex; gap: 12px; font-size: 12px; color: var(--muted); margin-bottom: 8px; flex-wrap: wrap; }
+  .toolbar { display: flex; gap: 8px; margin-bottom: 10px; flex-wrap: wrap; align-items: center; }
+  .cols3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+  @media (max-width: 800px) { .cols3 { grid-template-columns: 1fr; } }
+  .cols3 h5 { margin: 0 0 6px; font-size: 12px; text-transform: uppercase; letter-spacing: .5px; color: var(--muted); }
+  .rank { display: flex; justify-content: space-between; gap: 8px; padding: 4px 0; border-bottom: 1px solid #eef1f4; font-size: 12.5px; }
+  .report h3 { font-size: 15px; margin: 16px 0 6px; } .report h4 { font-size: 13.5px; margin: 12px 0 4px; } .report p { margin: 3px 0; } .report ul, .report ol { margin: 4px 0; padding-left: 20px; }
+  .sub { font-size: 13px; font-weight: 650; margin: 16px 0 8px; }
+  .hidden { display: none !important; }
+</style>
+</head>
+<body>
+<header class="top">
+  <div class="brand">
+    <div class="mark">CA</div>
+    <div>
+      <h1>AI Compliance Agent</h1>
+      <p>Nine agents, three critic loops, grounded evidence, human approval before any write</p>
+    </div>
+  </div>
+  <div class="badges" id="badges"></div>
+</header>
+
+<main class="layout">
+  <aside>
+    <form class="card" id="form">
+      <h2>New review</h2>
+      <label class="field" for="request">Compliance request</label>
+      <textarea id="request" name="request_text" required>Review our SOC 2 change management policy</textarea>
+
+      <label class="field" for="sample">Document</label>
+      <select id="sample"></select>
+      <div id="uploadwrap" class="hidden" style="margin-top:8px">
+        <input type="file" id="document" accept=".pdf,.docx,.txt,.md,.png,.jpg,.jpeg,.tif,.tiff,.bmp" />
+        <div class="hint">PDF, DOCX, TXT, MD or a scanned image. Scans go through OCR.</div>
+      </div>
+
+      <label class="check"><input type="checkbox" id="manual" checked />
+        <span>Pause for human approval before creating tickets</span></label>
+
+      <details class="faults">
+        <summary>Demo: inject faults</summary>
+        <div class="hint">Each fault is logged in the audit trail. Use them to show a critic catching a bad output.</div>
+        <label class="check"><input type="checkbox" value="fabricated_quote" class="fault" /><span>Reviewer cites a quote that is not in the document</span></label>
+        <label class="check"><input type="checkbox" value="planner_drop_task" class="fault" /><span>Planner drops a high priority task</span></label>
+        <label class="check"><input type="checkbox" value="implementer_missing_owner" class="fault" /><span>Implementer omits owner and evidence</span></label>
+      </details>
+
+      <button class="primary" id="run" type="submit">Run review</button>
+    </form>
+
+    <div class="card">
+      <h2>Tool policy</h2>
+      <table id="toolpolicy"></table>
+      <div class="hint" style="margin-top:8px">Write tools run only after a person approves the run.</div>
+    </div>
+  </aside>
+
+  <section>
+    <div class="card">
+      <div class="statusline">
+        <h2 style="margin:0">Workflow</h2>
+        <div><span class="mono" id="runid"></span> <span class="pill" id="runstatus">idle</span></div>
+      </div>
+      <div class="pipe" id="pipe"></div>
+      <div class="log" id="log">Run a review to see each agent start, finish and hand over.</div>
+    </div>
+
+    <div class="card hidden" id="approval">
+      <h3 id="approvalmsg">Approval needed</h3>
+      <div>The analysis is finished and read only so far. These tickets will be created through the write tool only if you approve.</div>
+      <ul id="approvallist"></ul>
+      <div class="approval-row">
+        <input type="text" id="approver" placeholder="Your name (recorded in the audit trail)" />
+        <button class="approve" id="approvebtn" type="button">Approve and create tickets</button>
+        <button class="reject" id="rejectbtn" type="button">Reject</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="tabs" id="tabs"></div>
+      <div id="error"></div>
+      <div class="tabpane active" id="tab-overview"><div class="empty">Results appear here when a review reaches the approval gate.</div></div>
+      <div class="tabpane" id="tab-findings"></div>
+      <div class="tabpane" id="tab-plan"></div>
+      <div class="tabpane" id="tab-document"></div>
+      <div class="tabpane" id="tab-draft"></div>
+      <div class="tabpane" id="tab-rag"></div>
+      <div class="tabpane" id="tab-audit"></div>
+      <div class="tabpane" id="tab-report"></div>
+    </div>
+  </section>
+</main>
+
+<script>
+const NODES = [
+  ["coordinator", "Coordinator", "agent"], ["document_reviewer", "Document Reviewer", "agent"],
+  ["task_planner", "Task Planner", "agent"], ["planner_critic", "Planner Critic", "critic"],
+  ["implementer", "Implementer", "agent"], ["implementer_critic", "Implementer Critic", "critic"],
+  ["compliance_agent", "Compliance Agent", "agent"], ["compliance_critic", "Compliance Critic", "critic"],
+  ["approval_gate", "Approval Gate", "control"], ["remediation_executor", "Remediation Executor", "control"],
+  ["documentation_agent", "Documentation Agent", "agent"],
+];
+const TABS = [["overview", "Overview"], ["findings", "Findings"], ["plan", "Plan"], ["document", "Document"],
+  ["draft", "Corrected draft"], ["rag", "Retrieval and tools"], ["audit", "Audit trail"], ["report", "Report"]];
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const pill = (value, label) => `<span class="pill ${esc(value)}">${esc(label ?? String(value).replace(/_/g, " "))}</span>`;
+let run = { id: null, seq: 0, source: null, loops: {}, state: null, status: "idle" };
+
+function buildShell() {
+  $("pipe").innerHTML = NODES.map(([id, name, kind]) =>
+    `<div class="node ${kind}" id="node-${id}"><div class="kind">${kind}</div><div class="name">${name}</div><div class="st">idle</div></div>`).join("");
+  $("tabs").innerHTML = TABS.map(([id, name], i) =>
+    `<button type="button" class="tab ${i === 0 ? "active" : ""}" data-tab="${id}">${name}</button>`).join("");
+  $("tabs").addEventListener("click", (e) => { if (e.target.dataset.tab) showTab(e.target.dataset.tab); });
+}
+function showTab(id) {
+  document.querySelectorAll(".tab").forEach((t) => t.classList.toggle("active", t.dataset.tab === id));
+  document.querySelectorAll(".tabpane").forEach((p) => p.classList.toggle("active", p.id === "tab-" + id));
+}
+function setNode(id, cls, text) {
+  const el = $("node-" + id); if (!el) return;
+  el.classList.remove("running", "done", "rejected", "waiting", "failed");
+  if (cls) el.classList.add(cls);
+  el.querySelector(".st").textContent = text;
+}
+function bumpLoop(id) {
+  run.loops[id] = (run.loops[id] || 0) + 1;
+  const el = $("node-" + id); let badge = el.querySelector(".loop");
+  if (!badge) { badge = document.createElement("span"); badge.className = "loop"; el.appendChild(badge); }
+  badge.textContent = "sent back x" + run.loops[id];
+  badge.title = "Times this critic rejected the work and sent it back";
+}
+function logLine(text) {
+  const log = $("log"); const line = document.createElement("div");
+  const cut = text.indexOf(" "); const who = cut > 0 ? text.slice(0, cut) : text; const rest = cut > 0 ? text.slice(cut) : "";
+  let cls = "";
+  if (/FAULT INJECTED/.test(text)) cls = "fault";
+  else if (/rejected|requested revisions|sent the run back|escalated|human review|repaired/.test(text)) cls = "bad";
+  else if (/approved|accepted|verified no|created \d+ ticket/.test(text)) cls = "ok";
+  line.innerHTML = `<span class="who">${esc(who)}</span><span class="${cls}">${esc(rest)}</span>`;
+  log.appendChild(line); log.scrollTop = log.scrollHeight;
+}
+function setStatus(status) {
+  run.status = status;
+  $("runstatus").className = "pill " + status; $("runstatus").textContent = status.replace(/_/g, " ");
+  $("run").disabled = status === "running" || status === "queued" || status === "awaiting_approval";
+}
+
+async function loadConfig() {
+  const cfg = await (await fetch("/api/v1/config")).json();
+  $("badges").innerHTML = [["mode", cfg.analysis_mode], ["tools", cfg.tool_transport], ["embeddings", cfg.embedding_provider],
+    ["ocr", cfg.ocr_available ? "ready" : "not installed"], ["v", cfg.version]]
+    .map(([k, v]) => `<span class="badge">${k} <b>${esc(v)}</b></span>`).join("");
+  const labels = { "change_policy_weak.txt": "Sample: weak change policy (TXT)", "change_policy_strong.md": "Sample: strong change policy (MD)",
+    "access_policy_partial.docx": "Sample: access policy (DOCX)", "scanned_change_policy.png": "Sample: scanned policy (PNG, OCR)",
+    "scanned_change_policy.pdf": "Sample: scanned policy (PDF, OCR)" };
+  $("sample").innerHTML = cfg.samples.map((s) => `<option value="${esc(s)}">${esc(labels[s] || s)}</option>`).join("")
+    + `<option value="__upload">Upload my own file</option><option value="">No document (readiness checklist)</option>`;
+  if (cfg.samples.includes("change_policy_weak.txt")) $("sample").value = "change_policy_weak.txt";
+  $("toolpolicy").innerHTML = "<tr><th>Tool</th><th>Access</th></tr>" + cfg.tools.map((t) =>
+    `<tr><td><div class="mono">${esc(t.name)}</div><div class="hint">${esc(t.server)}</div></td><td>${pill(t.access)}${t.allowed ? "" : " " + pill("gap", "blocked")}</td></tr>`).join("");
+}
+$("sample").addEventListener("change", () => $("uploadwrap").classList.toggle("hidden", $("sample").value !== "__upload"));
+
+$("form").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const body = new FormData();
+  body.append("request_text", $("request").value);
+  const sample = $("sample").value;
+  if (sample === "__upload") {
+    const file = $("document").files[0];
+    if (!file) { showError("Choose a file to upload, or pick a sample."); return; }
+    body.append("document", file);
+  } else if (sample) body.append("sample", sample);
+  body.append("approval_policy", $("manual").checked ? "manual" : "skip");
+  body.append("inject_faults", [...document.querySelectorAll(".fault:checked")].map((c) => c.value).join(","));
+
+  resetRun();
+  const res = await fetch("/api/v1/reviews", { method: "POST", body });
+  const data = await res.json();
+  if (!res.ok) { showError(detailOf(data)); setStatus("idle"); return; }
+  run.id = data.run_id; $("runid").textContent = data.run_id; setStatus("running");
+  listen();
+});
+const detailOf = (d) => typeof d.detail === "string" ? d.detail : JSON.stringify(d.detail);
+function showError(message) { $("error").innerHTML = message ? `<div class="err">${esc(message)}</div>` : ""; }
+function resetRun() {
+  if (run.source) run.source.close();
+  run = { id: null, seq: 0, source: null, loops: {}, state: null, status: "queued" };
+  buildShellState(); $("log").innerHTML = ""; showError(""); $("approval").classList.add("hidden");
+  TABS.forEach(([id]) => $("tab-" + id).innerHTML = ""); $("tab-overview").innerHTML = `<div class="empty">Working. Agents report below as they finish.</div>`;
+  showTab("overview"); setStatus("queued");
+}
+function buildShellState() { NODES.forEach(([id]) => { setNode(id, "", "idle"); const b = $("node-" + id).querySelector(".loop"); if (b) b.remove(); }); }
+
+function listen() {
+  run.source = new EventSource(`/api/v1/reviews/${run.id}/events?after=${run.seq}`);
+  run.source.onmessage = (e) => handle(JSON.parse(e.data));
+  run.source.addEventListener("end", () => run.source.close());
+  run.source.onerror = () => { if (run.source.readyState === EventSource.CLOSED) return; };
+}
+const CRITIC_OF = { planner_critic: "planner", implementer_critic: "implementer", compliance_critic: "compliance" };
+function handle(ev) {
+  run.seq = Math.max(run.seq, ev.seq || 0);
+  if (ev.type === "node_started") setNode(ev.node, "running", "running");
+  else if (ev.type === "node_finished") {
+    (ev.messages || []).forEach(logLine);
+    if (CRITIC_OF[ev.node] && (ev.verdict === "revise" || ev.verdict === "replan")) {
+      setNode(ev.node, "rejected", ev.verdict === "replan" ? "sent back to planner" : "rejected"); bumpLoop(ev.node);
+    } else if (CRITIC_OF[ev.node] && ev.verdict === "escalated") setNode(ev.node, "rejected", "escalated to human");
+    else setNode(ev.node, "done", CRITIC_OF[ev.node] ? "approved" : "done");
+  } else if (ev.type === "interrupt") setNode("approval_gate", "waiting", "waiting for you");
+  else if (ev.type === "error") { showError("Run failed. " + ev.message); }
+  else if (ev.type === "status") onStatus(ev.status);
+}
+async function onStatus(status) {
+  setStatus(status);
+  if (status === "failed") { NODES.forEach(([id]) => { if ($("node-" + id).classList.contains("running")) setNode(id, "failed", "failed"); }); return; }
+  const data = await (await fetch(`/api/v1/reviews/${run.id}`)).json();
+  run.state = data.state; render(data.state, status);
+  if (status === "awaiting_approval" && data.pending_approval) {
+    $("approvalmsg").textContent = data.pending_approval.message;
+    $("approvallist").innerHTML = data.pending_approval.actions.map((a) =>
+      `<li><b>${esc(a.title)}</b> ${pill(a.severity)} owner ${esc(a.owner_role)}, due in ${a.due_days} days</li>`).join("");
+    $("approval").classList.remove("hidden"); $("approval").scrollIntoView({ behavior: "smooth", block: "nearest" });
+  } else $("approval").classList.add("hidden");
+}
+async function decide(decision) {
+  const approver = $("approver").value.trim();
+  if (!approver) { $("approver").focus(); $("approver").placeholder = "Name is required"; return; }
+  const res = await fetch(`/api/v1/reviews/${run.id}/approval`, { method: "POST", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ decision, approver }) });
+  if (!res.ok) { showError(detailOf(await res.json())); return; }
+  $("approval").classList.add("hidden"); setStatus("running"); setNode("approval_gate", "running", "running"); listen();
+}
+$("approvebtn").addEventListener("click", () => decide("approve"));
+$("rejectbtn").addEventListener("click", () => decide("reject"));
+
+/* ---------- rendering ---------- */
+function render(s, status) {
+  renderOverview(s, status); renderFindings(s); renderPlan(s); renderDocument(s); renderDraft(s, status); renderRag(s); renderAudit(s); renderReport(s, status);
+}
+function renderOverview(s, status) {
+  const c = s.coverage || {}; const f = s.compliance_findings || []; const total = f.length || 1;
+  const w = (n) => `${(100 * (n || 0) / total).toFixed(1)}%`;
+  let html = "";
+  (s.scope_notes || []).forEach((n) => html += `<div class="warn">${esc(n)}</div>`);
+  html += `<div class="kpis">
+    <div class="kpi score"><div class="v">${s.compliance_score ?? "n/a"}</div><div class="l">Compliance score of 100, severity weighted</div></div>
+    <div class="kpi"><div class="v">${f.length}</div><div class="l">Controls assessed
+      <div class="bar"><span style="width:${w(c.met)};background:var(--met)"></span><span style="width:${w(c.partial)};background:#d99a2b"></span><span style="width:${w(c.gap)};background:var(--gap)"></span></div>
+      ${c.met || 0} met, ${c.partial || 0} partial, ${c.gap || 0} gap</div></div>
+    <div class="kpi"><div class="v">${c.verified || 0}<span style="font-size:14px;color:var(--muted)"> / ${f.length}</span></div><div class="l">Findings verified. ${c.corrected || 0} corrected, ${c.needs_human_review || 0} for human review</div></div>
+    <div class="kpi"><div class="v">${(s.plan_retries || 0) + (s.implementation_retries || 0) + (s.verification_retries || 0) + (s.replan_count || 0)}</div><div class="l">Critic send backs. Plan ${s.plan_retries || 0}, implementation ${s.implementation_retries || 0}, verification ${s.verification_retries || 0}, replan ${s.replan_count || 0}</div></div>
+  </div>`;
+  html += `<table><tr><th>Run</th><th>Details</th></tr>
+    <tr><td>Request</td><td>${esc(s.request)}</td></tr>
+    <tr><td>Scope</td><td>${esc(s.framework)}${s.topic_label ? ", " + esc(s.topic_label) : ""} (${(s.control_scope || []).length} controls)</td></tr>
+    <tr><td>Analysis mode</td><td class="mono">${esc(s.analysis_mode)}</td></tr>
+    <tr><td>Document</td><td>${s.original_document_name ? `${esc(s.original_document_name)}, read via ${esc(s.extraction_method)}, ${s.document_stats?.words ?? "?"} words${s.document_stats?.ocr_confidence != null ? `, OCR confidence ${s.document_stats.ocr_confidence}` : ""}<div class="mono hint">sha256 ${esc((s.document_sha256 || "").slice(0, 32))}</div>` : "None supplied"}</td></tr>
+    <tr><td>Writing</td><td>${esc(s.document_tone || "n/a")}. Quality score ${s.grammar_score ?? "n/a"} (heuristic)</td></tr>
+    <tr><td>Approval</td><td>${pill(s.approval?.decision === "approve" ? "approved" : (s.approval?.decision || (status === "awaiting_approval" ? "awaiting_approval" : "none")))} ${s.approval?.approver ? "by " + esc(s.approval.approver) : ""}</td></tr>
+  </table>`;
+  if ((s.tickets || []).length) html += `<div class="sub">Tickets created</div><table><tr><th>Ticket</th><th>Title</th><th>Owner</th><th>Due</th></tr>` +
+    s.tickets.map((t) => `<tr><td class="mono">${esc(t.ticket_id)}</td><td>${esc(t.title)} ${pill(t.severity)}</td><td>${esc(t.owner_role)}</td><td>${esc(t.due_date)}</td></tr>`).join("") + "</table>";
+  if ((s.pii_findings || []).length) html += `<div class="sub">Personal data found in the document</div><div class="chips">` +
+    s.pii_findings.map((p) => `<span class="chip">${esc(p.kind)}: <span class="mono">${esc(p.masked)}</span></span>`).join("") + `</div><div class="hint">Masked when the document is read, before it is stored, logged or sent to a model.</div>`;
+  if ((s.needs_human_review || []).length) html += `<div class="sub">Needs human review</div>` + s.needs_human_review.map((n) => `<div class="note">${esc(n)}</div>`).join("");
+  if ((s.usage || []).length) html += `<div class="sub">Model usage</div><table><tr><th>Agent</th><th>Tokens in</th><th>Tokens out</th><th>Latency</th><th>Attempts</th></tr>` +
+    s.usage.map((u) => `<tr><td>${esc(u.agent)}</td><td>${u.prompt_tokens}</td><td>${u.completion_tokens}</td><td>${u.latency_ms} ms</td><td>${u.attempts}</td></tr>`).join("") + "</table>";
+  $("tab-overview").innerHTML = html;
+}
+function renderFindings(s) {
+  const f = s.compliance_findings || [];
+  if (!f.length) { $("tab-findings").innerHTML = `<div class="empty">No document findings. ${esc((s.compliance_gaps || []).join(" "))}</div>`; return; }
+  $("tab-findings").innerHTML = f.map((x) => `
+    <div class="finding ${esc(x.status)}">
+      <h4><span class="mono">${esc(x.control_id)}</span> ${esc(x.control_name)} ${pill(x.status)} ${pill(x.severity)} ${pill(x.verification)}</h4>
+      <div>${esc(x.finding)}</div>
+      ${x.evidence.map((e) => `<div class="quote" data-start="${e.start ?? ""}" title="Show in the document">&ldquo;${esc(e.quote)}&rdquo; ${e.start != null ? `<small>chars ${e.start} to ${e.end}</small>` : `<small>not grounded</small>`}</div>`).join("")}
+      ${x.missing_elements.length ? `<div class="chips"><span class="meta" style="margin:0">Missing:</span>${x.missing_elements.map((m) => `<span class="chip">${esc(m)}</span>`).join("")}</div>` : ""}
+      ${x.status !== "met" ? `<div><b>Recommendation.</b> ${esc(x.recommendation)}</div>` : ""}
+      ${x.verifier_note ? `<div class="note">${esc(x.verifier_note)}</div>` : ""}
+      ${x.closest_passage ? `<div class="meta">Closest passage found by retrieval (not evidence): ${esc(x.closest_passage)}</div>` : ""}
+      <div class="meta">Confidence ${Number(x.confidence).toFixed(2)} | source ${esc(x.source)}</div>
+    </div>`).join("");
+  $("tab-findings").querySelectorAll(".quote").forEach((q) => q.addEventListener("click", () => jumpTo(q.dataset.start)));
+}
+function jumpTo(start) {
+  if (start === "") return; showTab("document");
+  const m = document.querySelector(`mark[data-start="${start}"]`); if (!m) return;
+  m.scrollIntoView({ behavior: "smooth", block: "center" }); m.classList.add("flash"); setTimeout(() => m.classList.remove("flash"), 1800);
+}
+function renderPlan(s) {
+  const tasks = s.task_plan || []; const items = (s.implementation_plan || {}).items || [];
+  if (!tasks.length) { $("tab-plan").innerHTML = `<div class="empty">No plan yet.</div>`; return; }
+  $("tab-plan").innerHTML = `<div class="sub" style="margin-top:0">Tasks (Planner, approved by Planner Critic)</div>
+    <table><tr><th>ID</th><th>Priority</th><th>Task</th><th>Controls</th></tr>${tasks.map((t) =>
+      `<tr><td class="mono">${esc(t.task_id)}</td><td>${pill(t.priority)}</td><td>${esc(t.title)}<div class="hint">${esc(t.rationale)}</div></td><td class="mono">${esc(t.control_ids.join(", "))}</td></tr>`).join("")}</table>
+    <div class="sub">Implementation plan (Implementer, checked by Implementer Critic)</div>
+    <table><tr><th>Task</th><th>Action</th><th>Owner</th><th>Due</th><th>Evidence to retain</th></tr>${items.map((i) =>
+      `<tr><td class="mono">${esc(i.task_id)}<br>${esc(i.control_id)}</td><td>${esc(i.action)}<div class="hint">Accept when: ${esc(i.acceptance_criteria)}</div>${i.reference_ids.length ? `<div class="hint mono">refs ${esc(i.reference_ids.join(", "))}</div>` : ""}</td><td>${esc(i.owner_role)}</td><td>${i.due_days} days</td><td>${esc(i.evidence_to_retain.join(", "))}</td></tr>`).join("")}</table>`;
+}
+function renderDocument(s) {
+  const text = s.document_text; if (!text) { $("tab-document").innerHTML = `<div class="empty">No document was supplied for this run.</div>`; return; }
+  const spans = [];
+  (s.compliance_findings || []).forEach((f) => f.evidence.forEach((e) => { if (e.start != null) spans.push({ s: e.start, e: e.end, cls: f.status, tip: `${f.control_id} ${f.control_name}` }); }));
+  (s.pii_findings || []).forEach((p) => spans.push({ s: p.start, e: p.end, cls: "pii", tip: "Personal data: " + p.kind }));
+  spans.sort((a, b) => a.s - b.s || b.e - a.e);
+  let out = "", pos = 0;
+  for (const sp of spans) {
+    if (sp.s < pos) continue;
+    out += esc(text.slice(pos, sp.s)) + `<mark class="${sp.cls}" data-start="${sp.s}" title="${esc(sp.tip)}">${esc(text.slice(sp.s, sp.e))}</mark>`; pos = sp.e;
+  }
+  out += esc(text.slice(pos));
+  $("tab-document").innerHTML = `<div class="legend"><span><mark class="met">evidence, control met</mark></span><span><mark class="partial">evidence, control partial</mark></span><span><mark class="pii">personal data</mark></span><span>Hover a highlight to see its control.</span></div><pre class="doc">${out}</pre>`;
+}
+function downloads(what, formats) {
+  return formats.map((f) => `<a href="/api/v1/reviews/${run.id}/export?what=${what}&format=${f}"><button class="ghost" type="button">Download ${f.toUpperCase()}</button></a>`).join("");
+}
+function renderDraft(s, status) {
+  if (!s.corrected_document) { $("tab-draft").innerHTML = `<div class="empty">No corrected draft for this run.</div>`; return; }
+  const bar = status === "completed" ? downloads("draft", ["docx", "pdf"]) : `<span class="hint">Downloads unlock when the run completes.</span>`;
+  $("tab-draft").innerHTML = `<div class="toolbar">${bar}</div><div class="hint" style="margin-bottom:8px">Original text with personal data masked, then proposed sections with the reference clause each one came from.</div><pre class="doc">${esc(s.corrected_document)}</pre>`;
+}
+function renderRag(s) {
+  const scope = s.control_scope || []; const calls = s.tool_calls || [];
+  const groups = [];
+  for (const c of calls) {
+    const last = groups[groups.length - 1];
+    if (last && last.tool === c.tool && last.transport === c.transport && last.approved_by === c.approved_by) {
+      last.count += 1; last.ms += c.duration_ms; if (!c.ok) { last.failed += 1; last.error = c.error; }
+    } else groups.push({ ...c, count: 1, ms: c.duration_ms, failed: c.ok ? 0 : 1 });
+  }
+  $("tab-rag").innerHTML = `<div class="sub" style="margin-top:0">Controls selected for this run</div>
+    <table><tr><th>Control</th><th>Why it is in scope</th><th>Fused score</th><th>BM25 rank</th><th>Vector rank</th></tr>${scope.map((c) =>
+      `<tr><td><span class="mono">${esc(c.control_id)}</span> ${esc(c.name)}</td><td>${esc(c.reason.replace("profile:", "mandatory for ").replace(/_/g, " "))}</td><td class="mono">${c.score ?? "outside top 12"}</td><td class="mono">${c.bm25_rank ?? ""}</td><td class="mono">${c.vector_rank ?? ""}</td></tr>`).join("")}</table>
+    <div class="sub">Retrieval playground</div>
+    <div class="toolbar"><input type="text" id="ragq" value="who approves a change before deployment" style="max-width:420px" /><button class="ghost" id="ragbtn" type="button">Search the control catalog</button></div>
+    <div class="cols3" id="ragout"></div>
+    <div class="sub">Tool calls in this run</div>
+    ${groups.length ? `<table><tr><th>Tool</th><th>Server</th><th>Access</th><th>Transport</th><th>Calls</th><th>Total time</th><th>Approved by</th><th>Result</th></tr>${groups.map((c) =>
+      `<tr><td class="mono">${esc(c.tool)}</td><td>${esc(c.server)}</td><td>${pill(c.access)}</td><td class="mono">${esc(c.transport)}</td><td>${c.count}</td><td>${c.ms} ms</td><td>${esc(c.approved_by)}</td><td>${c.failed ? pill("gap", c.failed + " refused") + " " + esc(c.error) : pill("met", "ok")}</td></tr>`).join("")}</table>
+      <div class="hint" style="margin-top:6px">Consecutive calls to the same tool are grouped. Every single call is in the audit export.</div>` : `<div class="hint">No tool calls yet.</div>`}`;
+  $("ragbtn").addEventListener("click", ragSearch);
+}
+async function ragSearch() {
+  const q = $("ragq").value.trim(); if (!q) return;
+  const d = await (await fetch("/api/v1/controls/search?q=" + encodeURIComponent(q))).json();
+  const col = (title, rows, score) => `<div><h5>${title}</h5>${rows.map((r, i) => `<div class="rank"><span>${i + 1}. <span class="mono">${esc(r.id)}</span> ${esc(r.name)}</span><span class="mono">${score(r)}</span></div>`).join("") || `<div class="hint">No match</div>`}</div>`;
+  $("ragout").innerHTML = col("BM25 keyword", d.bm25, (r) => r.bm25_score.toFixed(2)) + col(`Vector (${esc(d.embedder)})`, d.vector, (r) => r.vector_score.toFixed(3)) + col("Hybrid, RRF fused", d.hybrid, (r) => r.score.toFixed(4));
+}
+function renderAudit(s) {
+  const ev = s.audit_events || [];
+  $("tab-audit").innerHTML = `<table><tr><th>#</th><th>Time (UTC)</th><th>Actor</th><th>Action</th><th>What happened</th></tr>${ev.map((e) =>
+    `<tr><td class="mono">${e.seq}</td><td class="mono">${esc((e.ts || "").slice(11, 19))}</td><td>${esc(e.agent)}</td><td>${pill(e.action === "reject" || e.action === "fault_injection" ? "gap" : e.action === "approve" ? "met" : e.action === "repair" || e.action === "replan" || e.action === "human_review" ? "partial" : "", e.action)}</td><td>${esc(e.message)}</td></tr>`).join("")}</table>`;
+}
+function renderReport(s, status) {
+  if (!s.documentation) { $("tab-report").innerHTML = `<div class="empty">The report is written by the Documentation Agent after the approval decision.</div>`; return; }
+  const lines = s.documentation.split("\n"); let html = "", list = null;
+  const close = () => { if (list) { html += `</${list}>`; list = null; } };
+  for (const line of lines) {
+    if (line.startsWith("- ")) { if (list !== "ul") { close(); html += "<ul>"; list = "ul"; } html += `<li>${esc(line.slice(2))}</li>`; continue; }
+    if (/^\d+\.\s/.test(line)) { if (list !== "ol") { close(); html += "<ol>"; list = "ol"; } html += `<li>${esc(line.replace(/^\d+\.\s/, ""))}</li>`; continue; }
+    close();
+    if (line.startsWith("### ")) html += `<h4>${esc(line.slice(4))}</h4>`;
+    else if (line.startsWith("## ")) html += `<h3>${esc(line.slice(3))}</h3>`;
+    else if (line.startsWith("# ")) html += `<h3 style="font-size:18px;margin-top:0">${esc(line.slice(2))}</h3>`;
+    else if (line.trim()) html += `<p>${esc(line)}</p>`;
+  }
+  close();
+  $("tab-report").innerHTML = `<div class="toolbar">${status === "completed" ? downloads("report", ["docx", "pdf", "md"]) + downloads("audit", ["json"]) : ""}</div><div class="report">${html}</div>`;
+}
+
+buildShell(); loadConfig();
+</script>
+</body>
+</html>
